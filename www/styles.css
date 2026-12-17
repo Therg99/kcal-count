@@ -226,3 +226,4 @@ input.web { border-color: var(--violet); background: color-mix(in srgb, var(--vi
 .gadj .row { gap: 8px; flex-wrap: nowrap; }
 .gadj input { text-align: center; flex: 1; min-width: 0; }
 .gadj .btn { min-width: 64px; }
+.badge.db { background: var(--cyan); margin-right: 4px; }

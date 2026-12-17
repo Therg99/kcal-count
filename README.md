@@ -66,3 +66,11 @@ Los APK se firman con una clave propia que GitHub Actions lee de dos *secrets* d
 | `KEYSTORE_PASSWORD` | Su contraseña (alias de la clave: `kcal`) |
 
 Guarda una copia de la clave fuera de GitHub: si se pierde, las versiones nuevas no podrán instalarse encima de la actual.
+
+## Base de datos compartida
+
+`data/foods.json` es una lista de alimentos que la app descarga al abrirse (y con «Actualizar» en Alimentos).
+Se puede editar desde el chat con Claude: cada cambio que se sube a GitHub aparece en el móvil sin reinstalar.
+Valores por 100 g con las mismas claves que usa la app (`kcal`, `p`, `c`, `f`, `fib`, `vC`, `fe`…).
+Si editas uno de esos alimentos en el móvil, se conserva tu versión.
+

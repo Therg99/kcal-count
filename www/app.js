@@ -420,7 +420,7 @@ function foodItem(f) {
         <div class="ellipsis">${esc(f.name)}${f.brand ? ` <span class="muted small">· ${esc(f.brand)}</span>` : ''}</div>
         <div class="small muted">${f.kcal != null ? r0(f.kcal) + ' kcal/100 g · ' + macroLine(f) : 'sin datos'}</div>
       </div>
-      ${incomplete ? '<span class="badge">incompleto</span>' : ''}
+      ${f.source === 'remote' ? '<span class="badge db">BD</span>' : ''}${incomplete ? '<span class="badge">incompleto</span>' : ''}
     </div>`;
 }
 
@@ -791,6 +791,54 @@ Pon null solo si no hay forma razonable de estimarlo. Responde al final con un �
   return { food: String(data.alimento || ''), note: String(data.nota || ''), values, sources };
 }
 
+/* ---------- Base de datos compartida (data/foods.json en GitHub) ---------- */
+// Se edita desde el chat con Claude (commit al repositorio) y la app la descarga al abrirse.
+const REMOTE_URLS = [
+  'https://api.github.com/repos/Therg99/kcal-count/contents/data/foods.json?ref=claude/calorie-macro-app-uquvz8',
+  'https://raw.githubusercontent.com/Therg99/kcal-count/claude/calorie-macro-app-uquvz8/data/foods.json',
+];
+function cleanRemoteFood(f) {
+  if (!f || typeof f !== 'object' || !f.name || !f.id) return null;
+  const out = { id: 'r-' + String(f.id), name: String(f.name), brand: String(f.brand || ''), source: 'remote' };
+  for (const n of ALL) { const v = f[n.k]; if (typeof v === 'number' && isFinite(v) && v >= 0) out[n.k] = v; }
+  if (+f.serving > 0) { out.serving = +f.serving; out.servingName = String(f.servingName || ''); }
+  if (f.barcode) out.barcode = String(f.barcode);
+  return out;
+}
+let syncing = false;
+async function syncRemote(manual = false) {
+  if (syncing) return;
+  syncing = true;
+  try {
+    let data;
+    for (const url of REMOTE_URLS) {
+      try {
+        const r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), {
+          headers: url.includes('api.github.com') ? { Accept: 'application/vnd.github.raw+json' } : {}, cache: 'no-store',
+        });
+        if (r.ok) { data = await r.json(); break; }
+      } catch {}
+    }
+    if (!data || !Array.isArray(data.foods)) throw new Error();
+    const remote = data.foods.map(cleanRemoteFood).filter(Boolean);
+    // Los alimentos de la base remota se sustituyen enteros; si editaste uno en el móvil (source 'user'), se respeta tu versión
+    const mine = state.foods.filter(f => f.source !== 'remote');
+    const before = JSON.stringify(state.foods.filter(f => f.source === 'remote'));
+    state.foods = [...mine, ...remote.filter(r => !mine.some(f => f.id === r.id))];
+    state.remoteSync = Date.now();
+    const changed = before !== JSON.stringify(state.foods.filter(f => f.source === 'remote'));
+    save();
+    if (changed || manual) {
+      if (currentTab === 'foods' || currentTab === 'settings') render();
+      toast(changed ? `Base de datos actualizada (${remote.length} alimentos)` : 'Base de datos al día');
+    }
+  } catch {
+    if (manual) toast('No se pudo descargar la base de datos');
+  } finally {
+    syncing = false;
+  }
+}
+
 /* ---------- Open Food Facts ---------- */
 const OFF_FIELDS = 'code,product_name,product_name_es,brands,nutriments,serving_quantity';
 function fromOFF(p) {
@@ -910,8 +958,13 @@ function renderFoods() {
       <input id="fq" class="grow" type="search" placeholder="Buscar">
       <button class="btn primary" id="add">Nuevo</button>
     </div>
-    <div class="card list" id="flist" style="margin-top:12px"></div>
+    <div class="row between small muted" style="margin-top:10px">
+      <span>Base compartida: ${state.foods.filter(f => f.source === 'remote').length} alimentos${state.remoteSync ? ' · ' + new Date(state.remoteSync).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : ''}</span>
+      <button class="btn ghost" id="sync">Actualizar</button>
+    </div>
+    <div class="card list" id="flist" style="margin-top:8px"></div>
   `;
+  $('#sync').onclick = () => syncRemote(true);
   const draw = () => {
     const list = searchLocal($('#fq').value.trim()).sort((a, b) => a.name.localeCompare(b.name));
     $('#flist').innerHTML = list.length ? list.map(foodItem).join('') : '<div class="empty">No hay alimentos</div>';
@@ -1115,6 +1168,8 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 render();
+syncRemote();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncRemote(); });
 
 if (Native) {
   // Botón atrás de Android: cierra la hoja, vuelve a «Hoy» o minimiza la app
