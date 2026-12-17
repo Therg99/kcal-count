@@ -162,12 +162,16 @@ const DEFAULT_STATE = {
   log: {},       // { 'YYYY-MM-DD': [{ id, meal, grams, food }] }
   recent: {},    // { foodId: timestamp }
   reminder: { on: false, time: '21:00' },
+  dayGoals: {},  // { 'YYYY-MM-DD': { kcal, p, c, f } } objetivos solo para ese día
 };
+// Objetivos de un día: los generales, salvo que ese día tenga los suyos
+const goalsFor = day => ({ ...state.goals, ...(state.dayGoals?.[day] || {}) });
 
 let state;
 function migrate(s) {
   delete s.profile;
   delete s.rda;
+  if (!s.dayGoals || typeof s.dayGoals !== 'object') s.dayGoals = {};
   // Objetivos por defecto antiguos → nuevos
   if (s.goals && s.goals.kcal === 2000 && s.goals.p === 150 && s.goals.c === 200 && s.goals.f === 67) s.goals = { ...DEFAULT_STATE.goals };
   if (s.seedVersion !== SEED_VERSION) {
@@ -290,7 +294,8 @@ function microRows(t) {
 /* ---------- Hoy ---------- */
 function renderToday() {
   const entries = dayEntries(currentDay);
-  const t = dayTotals(currentDay), g = state.goals;
+  const t = dayTotals(currentDay), g = goalsFor(currentDay);
+  const custom = !!state.dayGoals[currentDay];
   const meals = MEALS.map((m, mi) => {
     const list = entries.filter(e => e.meal === m.id);
     const mt = sum(list.map(entryNutrients));
@@ -320,7 +325,8 @@ function renderToday() {
       <h1 id="dayTitle">${esc(dayLabel(currentDay))}</h1>
       <button class="iconbtn" id="nextDay" aria-label="Día siguiente">›</button>
     </div>
-    <div class="card summary">
+    <div class="card summary" id="summary" role="button" aria-label="Ajustar objetivos">
+      <div class="row between label"><span>// Objetivo ${custom ? 'de este día' : 'general'}</span><span class="editg">Ajustar ›</span></div>
       ${readout(t.kcal, g.kcal)}
       <div class="macros3">
         ${macroCell('p', 'Proteína', t.p, g.p)}
@@ -341,6 +347,7 @@ function renderToday() {
   $('#prevDay').onclick = () => { currentDay = addDays(currentDay, -1); render(); };
   $('#nextDay').onclick = () => { currentDay = addDays(currentDay, 1); render(); };
   $('#dayTitle').onclick = () => { currentDay = todayKey(); render(); };
+  $('#summary').onclick = () => openGoals(currentDay);
   $$('[data-add]').forEach(b => b.onclick = () => openAddFood(b.dataset.add));
   $$('[data-entry]').forEach(el => el.onclick = () => {
     const e = dayEntries(currentDay).find(x => x.id === el.dataset.entry);
@@ -351,6 +358,49 @@ function renderToday() {
     state.log[currentDay] = dayEntries(addDays(currentDay, -1)).map(e => ({ ...e, id: uid() }));
     save(); render(); toast('Comidas copiadas');
   };
+}
+
+/* ---------- Ajustar objetivos (día concreto o todos los días) ---------- */
+function openGoals(day) {
+  const g = goalsFor(day), custom = !!state.dayGoals[day];
+  const step = { kcal: 50, p: 5, c: 10, f: 5 };
+  openSheet(`
+    <div class="row between"><h2>Objetivos</h2><button class="btn ghost" id="close">Cerrar</button></div>
+    <div class="small muted">${esc(dayLabel(day))} · ${custom ? 'este día tiene objetivos propios' : 'usa los objetivos generales'}</div>
+    ${MACROS.map(n => `<div class="gadj" ${acc(n.k)}>
+      <label for="ga-${n.k}">${n.name} (${n.unit})</label>
+      <div class="row">
+        <button class="btn" data-step="${n.k}" data-d="-1">−${step[n.k]}</button>
+        <input id="ga-${n.k}" data-ga="${n.k}" type="number" inputmode="numeric" value="${r0(g[n.k])}">
+        <button class="btn" data-step="${n.k}" data-d="1">+${step[n.k]}</button>
+      </div></div>`).join('')}
+    <label class="row" style="color:var(--text)"><input id="autoK" type="checkbox" style="width:auto"> Calcular kcal a partir de los macros</label>
+    <div class="small muted" id="gaSum"></div>
+    <button class="btn primary block" id="saveDay">Solo para este día</button>
+    <button class="btn block" id="saveAll">Para todos los días</button>
+    ${custom ? '<button class="btn ghost block" id="resetDay">Volver a los objetivos generales</button>' : ''}
+  `, sh => {
+    const get = k => num($('#ga-' + k, sh).value);
+    const upd = () => {
+      const m = 4 * get('p') + 4 * get('c') + 9 * get('f');
+      if ($('#autoK', sh).checked) $('#ga-kcal', sh).value = r0(m);
+      $('#gaSum', sh).textContent = `Los macros suman ${r0(m)} kcal`;
+    };
+    $$('[data-ga]', sh).forEach(i => i.oninput = upd);
+    $('#autoK', sh).onchange = upd;
+    $$('[data-step]', sh).forEach(b => b.onclick = () => {
+      const k = b.dataset.step;
+      $('#ga-' + k, sh).value = Math.max(0, get(k) + step[k] * +b.dataset.d);
+      upd();
+    });
+    upd();
+    const read = () => Object.fromEntries(MACROS.map(n => [n.k, get(n.k)]));
+    $('#close', sh).onclick = closeSheet;
+    $('#saveDay', sh).onclick = () => { state.dayGoals[day] = read(); save(); closeSheet(); render(); toast('Objetivo de este día ajustado'); };
+    $('#saveAll', sh).onclick = () => { state.goals = read(); delete state.dayGoals[day]; save(); closeSheet(); render(); toast('Objetivo general guardado'); };
+    const rd = $('#resetDay', sh);
+    if (rd) rd.onclick = () => { delete state.dayGoals[day]; save(); closeSheet(); render(); toast('Objetivos generales'); };
+  });
 }
 
 /* ---------- Añadir alimento ---------- */
@@ -538,6 +588,9 @@ function openFoodEditor(food = {}, onSaved) {
     <button class="btn block" id="zeros">Rellenar vacíos con 0</button>
     <label for="name">Nombre</label><input id="name" value="${esc(food.name ?? '')}">
     <label for="brand">Marca</label><input id="brand" value="${esc(food.brand ?? '')}">
+    <label for="desc">Descripción (para buscar en internet)</label><input id="desc" placeholder="p. ej. lentejas cocidas en conserva, escurridas">
+    <button class="btn block web" id="webFill">Completar vacíos con internet</button>
+    <div class="notice" id="webMsg" hidden></div>
     <h3>Por 100 g</h3>
     <div class="grid2">${MACROS.map(n => nutrientInput(n, food)).join('')}</div>
     <div class="small muted" id="kcalHint" style="margin-top:6px"></div>
@@ -557,9 +610,10 @@ function openFoodEditor(food = {}, onSaved) {
       const est = 4 * num($('#n-p', sh).value) + 4 * num($('#n-c', sh).value) + 9 * num($('#n-f', sh).value);
       $('#kcalHint', sh).textContent = est > 0 ? `Según macros ≈ ${r0(est)} kcal` : '';
     };
-    inputs.forEach(i => i.addEventListener('input', () => { i.classList.toggle('missing', numOrNull(i.value) === null); i.classList.remove('ocr'); hint(); }));
+    inputs.forEach(i => i.addEventListener('input', () => { i.classList.toggle('missing', numOrNull(i.value) === null); i.classList.remove('ocr', 'web'); hint(); }));
     if (missing) mark();
     hint();
+    let ocrText = '';
     // Foto de la tabla nutricional → OCR en el móvil → rellenar los campos que se lean
     const fillFromLabel = async fromCamera => {
       const msg = $('#ocrMsg', sh);
@@ -572,6 +626,7 @@ function openFoodEditor(food = {}, onSaved) {
         msg.textContent = 'Leyendo la etiqueta…';
         const { blocks, text } = await Native.TextRecognition.processImage({ path: media.uri });
         const rows = LabelOCR.rowsFromBlocks(blocks);
+        ocrText = rows.length ? rows.map(r => Array.isArray(r) ? r.map(w => w.text ?? w).join(' ') : String(r)).join('\n') : String(text || '');
         const values = LabelOCR.parseLabel(rows.length ? rows : String(text || '').split('\n'));
         const keys = Object.keys(values).filter(k => $('#n-' + k, sh));
         keys.forEach(k => {
@@ -581,7 +636,7 @@ function openFoodEditor(food = {}, onSaved) {
         });
         mark(); hint();
         msg.textContent = keys.length
-          ? `Leídos ${keys.length} valores de la etiqueta (marcados en color). Revísalos y completa el resto. Si la etiqueta solo da azúcares totales, ajusta los azúcares libres.`
+          ? `Leídos ${keys.length} valores de la etiqueta (marcados en color). Revísalos y completa el resto. Si la etiqueta solo da azúcares totales, ajusta los azúcares libres. Lo que falte puedes completarlo con internet.`
           : 'No se ha podido leer la tabla. Prueba con buena luz, la foto recta y encuadrando solo la tabla.';
         if (keys.length) $('.ocr', sh)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       } catch (e) {
@@ -594,6 +649,36 @@ function openFoodEditor(food = {}, onSaved) {
       $('#labelCam', sh).onclick = () => fillFromLabel(true);
       $('#labelGal', sh).onclick = () => fillFromLabel(false);
     }
+    // Buscar en internet los valores que faltan (solo rellena campos vacíos)
+    $('#webFill', sh).onclick = async () => {
+      const msg = $('#webMsg', sh), btn = $('#webFill', sh);
+      const name = $('#name', sh).value.trim(), description = $('#desc', sh).value.trim();
+      msg.hidden = false;
+      if (!aiKey()) { msg.textContent = 'Para buscar en internet añade tu clave de API de Anthropic en Ajustes.'; return; }
+      if (!name && !description && !ocrText) { msg.textContent = 'Escribe el nombre o una descripción del alimento.'; return; }
+      const empty = inputs.filter(i => numOrNull(i.value) === null);
+      if (!empty.length) { msg.textContent = 'No hay valores vacíos que completar.'; return; }
+      const known = Object.fromEntries(inputs.filter(i => numOrNull(i.value) !== null).map(i => [i.dataset.n, numOrNull(i.value)]));
+      btn.disabled = true;
+      msg.textContent = 'Buscando en internet… (puede tardar unos 30 s)';
+      try {
+        const r = await lookupNutrientsOnline({ name, brand: $('#brand', sh).value.trim(), description, ocrText, known });
+        let n = 0;
+        empty.forEach(i => {
+          const v = r.values[i.dataset.n];
+          if (v === undefined) return;
+          i.value = v; i.classList.add('web'); n++;
+        });
+        if (!name && r.food) $('#name', sh).value = r.food;
+        mark(); hint();
+        msg.textContent = `${r.food ? r.food + ': ' : ''}completados ${n} de ${empty.length} valores (en violeta, son estimaciones). ${r.note}${r.sources.length ? ' Fuentes: ' + r.sources.join(', ') + '.' : ''}`;
+        if (n) $('.web', sh)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } catch (e) {
+        msg.textContent = 'No se pudo buscar: ' + (e?.message === 'Failed to fetch' ? 'sin conexión' : e?.message || 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    };
     $('#zeros', sh).onclick = () => {
       if (!confirm('¿Poner 0 en todos los valores vacíos?')) return;
       inputs.forEach(i => { if (numOrNull(i.value) === null) i.value = 0; });
@@ -630,6 +715,80 @@ function openFoodEditor(food = {}, onSaved) {
       save(); closeSheet(); render();
     };
   });
+}
+
+/* ---------- Completar con internet (Claude + búsqueda web) ---------- */
+// La clave de la API se guarda aparte del resto de datos: no entra en las copias exportadas.
+const AI_KEY = 'kcal-count:anthropic-key';
+const aiKey = () => { try { return localStorage.getItem(AI_KEY) || ''; } catch { return ''; } };
+
+async function lookupNutrientsOnline({ name, brand, description, ocrText, known }) {
+  const fields = ALL.map(n => `${n.k}: ${n.name} (${n.unit})`).join('\n');
+  const prompt = `Identifica este alimento y dame su composición nutricional por 100 g (tal como se vende, o tal como se describe si es cocinado).
+
+Nombre: ${name || '-'}
+Marca: ${brand || '-'}
+Descripción: ${description || '-'}
+Texto leído de la etiqueta (OCR, puede tener errores):
+${ocrText ? ocrText.slice(0, 3000) : '-'}
+
+Valores ya conocidos de la etiqueta (no los cambies): ${JSON.stringify(known)}
+
+Busca en internet fuentes fiables (BEDCA, USDA FoodData Central, CIQUAL, la web del fabricante, Open Food Facts) para los campos que faltan. Si el producto concreto no aparece, usa un alimento genérico equivalente y dilo en la nota. Usa exactamente estas claves y unidades:
+${fields}
+
+Pon null solo si no hay forma razonable de estimarlo. Responde al final con un único objeto JSON, sin nada después:
+{"alimento": "qué alimento has identificado", "valores": {"clave": número o null, ...}, "nota": "fuente usada y qué es estimado, máximo 2 frases"}`;
+
+  const messages = [{ role: 'user', content: prompt }];
+  let res;
+  for (let turn = 0; turn < 4; turn++) {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': aiKey(),
+        'anthropic-version': '2023-06-01',
+        'anthropic-beta': 'server-side-fallback-2026-07-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({
+        model: 'claude-opus-5-5',
+        max_tokens: 16000,
+        output_config: { effort: 'low' },
+        fallbacks: 'default',
+        tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 4 }],
+        messages,
+      }),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      throw new Error(r.status === 401 ? 'Clave de API no válida' : r.status === 429 ? 'Demasiadas peticiones, prueba en un minuto' : (err.error?.message || 'Error ' + r.status));
+    }
+    res = await r.json();
+    // Las búsquedas largas pueden pausar el turno: se reenvía para que continúe
+    if (res.stop_reason !== 'pause_turn') break;
+    messages.push({ role: 'assistant', content: res.content });
+  }
+  if (res.stop_reason === 'refusal') throw new Error('No se pudo completar la búsqueda');
+  const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  const a = text.lastIndexOf('{"alimento"'), b = text.lastIndexOf('}');
+  let data;
+  try { data = JSON.parse(text.slice(a >= 0 ? a : text.indexOf('{'), b + 1)); } catch { throw new Error('Respuesta no válida'); }
+  const sources = [...new Set(res.content
+    .filter(bl => bl.type === 'web_search_tool_result' && Array.isArray(bl.content))
+    .flatMap(bl => bl.content.map(x => x.url && new URL(x.url).hostname.replace(/^www\./, '')))
+    .filter(Boolean))].slice(0, 4);
+  // Validar: solo números ≥ 0 y razonables por 100 g
+  const values = {};
+  for (const n of ALL) {
+    const v = data.valores?.[n.k];
+    if (typeof v !== 'number' || !isFinite(v) || v < 0) continue;
+    if (n.unit === 'g' && v > 100) continue;
+    if (n.k === 'kcal' && v > 900) continue;
+    values[n.k] = Math.round(v * 100) / 100;
+  }
+  return { food: String(data.alimento || ''), note: String(data.nota || ''), values, sources };
 }
 
 /* ---------- Open Food Facts ---------- */
@@ -790,7 +949,7 @@ function renderHistory() {
     </div>
     <div class="card">
       ${days.length ? days.slice(0, 60).map(k => {
-        const t = dayTotals(k);
+        const t = dayTotals(k), g = goalsFor(k);
         return `
           <div class="hday" data-day="${k}" ${acc('kcal')}>
             <div class="row between"><span>${esc(dayLabel(k))}</span>
@@ -817,6 +976,14 @@ function renderSettings() {
       </div>
       <div class="small muted" id="gsum" style="margin-top:6px"></div>
       <button class="btn primary block" id="saveGoals">Guardar</button>
+    </div>
+
+    <div class="card">
+      <h2>Búsqueda en internet</h2>
+      <div class="small muted">Para completar micronutrientes con «Completar vacíos con internet» hace falta una clave de API de Anthropic (console.anthropic.com). Se guarda solo en este móvil y no se incluye en las copias.</div>
+      <label for="aiKey">Clave de API</label>
+      <input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…" value="${aiKey() ? '••••••••' : ''}">
+      <div class="row"><button class="btn primary grow" id="saveKey">Guardar clave</button>${aiKey() ? '<button class="btn danger" id="delKey">Quitar</button>' : ''}</div>
     </div>
 
     ${Native ? `
@@ -848,6 +1015,15 @@ function renderSettings() {
     $$('[data-goal]').forEach(i => (state.goals[i.dataset.goal] = num(i.value)));
     save(); toast('Guardado');
   };
+
+  $('#saveKey').onclick = () => {
+    const v = $('#aiKey').value.trim();
+    if (!v || v === '••••••••') return toast('Pega la clave');
+    try { localStorage.setItem(AI_KEY, v); } catch {}
+    renderSettings(); toast('Clave guardada');
+  };
+  const dk = $('#delKey');
+  if (dk) dk.onclick = () => { try { localStorage.removeItem(AI_KEY); } catch {} renderSettings(); toast('Clave eliminada'); };
 
   const remOn = $('#remOn');
   if (remOn) {

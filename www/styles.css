@@ -215,3 +215,14 @@ input.ocr { border-color: var(--lime); background: color-mix(in srgb, var(--lime
 .tabbar button.active { color: var(--acc); }
 #toast { background: var(--lime); }
 .notice { border-left-color: var(--lime); }
+
+/* Valores estimados desde internet y ajuste de objetivos */
+input.web { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 12%, #000); }
+.btn.web { color: var(--violet); border-color: var(--violet); }
+#summary { cursor: pointer; }
+.editg { color: var(--acc, var(--cyan)); }
+.gadj { margin-top: 10px; }
+.gadj label { color: var(--acc); }
+.gadj .row { gap: 8px; flex-wrap: nowrap; }
+.gadj input { text-align: center; flex: 1; min-width: 0; }
+.gadj .btn { min-width: 64px; }

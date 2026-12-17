@@ -15,7 +15,7 @@ Para actualizar, descarga e instala el APK nuevo encima: **se conservan tus dato
 ## Funciones
 
 - **Diario por día** dividido en desayuno, comida, cena y snacks, con navegación entre días.
-- **Kcal y macros** frente a tus objetivos (por defecto 2900 kcal · 125 g P · 420 g C · 80 g G; modificables en Ajustes).
+- **Kcal y macros** frente a tus objetivos (por defecto 2900 kcal · 125 g P · 420 g C · 80 g G; modificables: toca el resumen de Hoy para ajustarlos solo para ese día o para todos los días).
 - **Micronutrientes con objetivo diario fijo**: fibra, azúcares libres, sal, grasas (saturada, trans, omega-6, ALA,
   EPA + DHA), 14 vitaminas (A, D, E, K, B1–B12, C, colina), 13 minerales y agua. Cada uno con su % del día.
 - **Todos los alimentos llevan siempre todos los valores** (por 100 g): no se puede guardar ni registrar un alimento
@@ -25,6 +25,9 @@ Para actualizar, descarga e instala el APK nuevo encima: **se conservan tus dato
 - **Foto de la etiqueta**: al crear o completar un alimento, haz una foto de la tabla nutricional (o elígela de la
   galería) y los valores que se lean se rellenan solos, marcados en color para revisarlos. El reconocimiento de texto
   (ML Kit) funciona en el propio móvil, sin internet. Mejor con buena luz, la foto recta y solo la tabla encuadrada.
+- **Completar con internet**: con el nombre, una descripción corta o lo leído de la etiqueta, Claude busca en internet
+  (BEDCA, USDA, CIQUAL…) y rellena solo los valores vacíos, marcados en violeta como estimación. Necesita una
+  clave de API de Anthropic (Ajustes); se guarda solo en el móvil y no entra en las copias exportadas.
 - **Búsqueda en [Open Food Facts](https://openfoodfacts.org)** y **escáner de código de barras**. Los productos de
   Open Food Facts casi nunca traen todos los micronutrientes: al elegirlos se abre el editor para completarlos.
 - **Historial** con totales diarios y media de los últimos 7 días (macros y micros).
