@@ -26,11 +26,12 @@ function dayLabel(k) {
   return keyToDate(k).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+// Paleta: cada comida, macro y grupo de micronutrientes tiene su color (definidos en styles.css)
 const MEALS = [
-  { id: 'desayuno', name: 'Desayuno' },
-  { id: 'comida', name: 'Comida' },
-  { id: 'cena', name: 'Cena' },
-  { id: 'snacks', name: 'Snacks' },
+  { id: 'desayuno', name: 'Desayuno', color: 'var(--yellow)' },
+  { id: 'comida', name: 'Comida', color: 'var(--orange)' },
+  { id: 'cena', name: 'Cena', color: 'var(--violet)' },
+  { id: 'snacks', name: 'Snacks', color: 'var(--magenta)' },
 ];
 
 /* ---------- Nutrientes ---------- */
@@ -83,6 +84,11 @@ const MICROS = [
 ];
 const ALL = [...MACROS, ...MICROS];
 const GROUPS = [...new Set(MICROS.map(m => m.g))];
+const COLOR = {
+  kcal: 'var(--lime)', p: 'var(--cyan)', c: 'var(--yellow)', f: 'var(--magenta)',
+  'Fibra, azúcar y sal': 'var(--lime)', Grasas: 'var(--magenta)', Vitaminas: 'var(--orange)', Minerales: 'var(--cyan)', Agua: 'var(--blue)',
+};
+const acc = key => `style="--acc:${COLOR[key]}"`;
 const UNIT_SCALE = { g: 1, mg: 1e3, 'µg': 1e6 };
 const isComplete = f => ALL.every(n => typeof f[n.k] === 'number' && isFinite(f[n.k]));
 const missingCount = f => ALL.filter(n => !(typeof f[n.k] === 'number' && isFinite(f[n.k]))).length;
@@ -200,7 +206,7 @@ const dayEntries = k => state.log[k] || [];
 const dayTotals = k => sum(dayEntries(k).map(entryNutrients));
 
 function macroLine(m) {
-  return `<span class="macros">P ${fmt(m.p)} · C ${fmt(m.c)} · G ${fmt(m.f)}</span>`;
+  return `<span class="macros"><b class="mp">P</b> ${fmt(m.p)} · <b class="mc">C</b> ${fmt(m.c)} · <b class="mf">G</b> ${fmt(m.f)}</span>`;
 }
 
 /* ---------- UI general ---------- */
@@ -247,17 +253,17 @@ function readout(value, goal) {
   const over = value > goal;
   const pct = pctOf(value, goal);
   return `
-    <div class="readout ${over ? 'over' : ''}">
+    <div class="readout ${over ? 'over' : ''}" ${acc('kcal')}>
       <div class="label">// ${over ? 'Exceso' : 'Restante'}</div>
       <div class="big">${r0(Math.abs(goal - value))}<span>kcal</span></div>
       ${segBar(pct, over)}
       <div class="label row between"><span>${r0(value)} consumidas</span><span>${r0(pct)}% · ${r0(goal)}</span></div>
     </div>`;
 }
-function macroCell(label, value, goal) {
+function macroCell(key, label, value, goal) {
   const pct = pctOf(value, goal);
   return `
-    <div class="mcell">
+    <div class="mcell" ${acc(key)}>
       <div class="label">${label}</div>
       <div class="val">${r0(value)}<small>/${r0(goal)} g</small></div>
       ${segBar(pct, pct > 105)}
@@ -265,7 +271,7 @@ function macroCell(label, value, goal) {
 }
 // Lista de micronutrientes frente al valor diario recomendado
 function microRows(t) {
-  return GROUPS.map((g, gi) => `
+  return GROUPS.map((g, gi) => `<div class="grp" ${acc(g)}>
     <h3><span class="idx">${String(gi + 1).padStart(2, '0')}</span>${g}</h3>
     ${MICROS.filter(m => m.g === g).map(m => {
       const minimal = m.max && m.rda === 0;
@@ -278,7 +284,7 @@ function microRows(t) {
           <span class="mpct">${minimal ? '' : r0(pct) + '%'}</span>
           ${segBar(pct, over)}
         </div>`;
-    }).join('')}`).join('');
+    }).join('')}</div>`).join('');
 }
 
 /* ---------- Hoy ---------- */
@@ -289,7 +295,7 @@ function renderToday() {
     const list = entries.filter(e => e.meal === m.id);
     const mt = sum(list.map(entryNutrients));
     return `
-      <div class="card">
+      <div class="card meal" style="--acc:${m.color}">
         <div class="meal-head">
           <div><h2><span class="idx">${String(mi + 1).padStart(2, '0')}</span>${m.name}</h2><span class="label">${r0(mt.kcal)} kcal</span></div>
           <button class="btn" data-add="${m.id}">+ Añadir</button>
@@ -317,9 +323,9 @@ function renderToday() {
     <div class="card summary">
       ${readout(t.kcal, g.kcal)}
       <div class="macros3">
-        ${macroCell('Proteína', t.p, g.p)}
-        ${macroCell('Carbos', t.c, g.c)}
-        ${macroCell('Grasa', t.f, g.f)}
+        ${macroCell('p', 'Proteína', t.p, g.p)}
+        ${macroCell('c', 'Carbos', t.c, g.c)}
+        ${macroCell('f', 'Grasa', t.f, g.f)}
       </div>
     </div>
     ${meals}
@@ -464,10 +470,10 @@ function openQuantity(food, meal, entry = null) {
     const update = () => {
       const m = scaled(food, grams());
       $('#prev', sh).innerHTML = `
-        <div><b>${r0(m.kcal)}</b><span class="small muted">kcal</span></div>
-        <div><b>${fmt(m.p)}</b><span class="small muted">prot</span></div>
-        <div><b>${fmt(m.c)}</b><span class="small muted">carb</span></div>
-        <div><b>${fmt(m.f)}</b><span class="small muted">grasa</span></div>`;
+        <div ${acc('kcal')}><b>${r0(m.kcal)}</b><span class="small muted">kcal</span></div>
+        <div ${acc('p')}><b>${fmt(m.p)}</b><span class="small muted">prot</span></div>
+        <div ${acc('c')}><b>${fmt(m.c)}</b><span class="small muted">carb</span></div>
+        <div ${acc('f')}><b>${fmt(m.f)}</b><span class="small muted">grasa</span></div>`;
       $('#micros', sh).innerHTML = '<h3>Aporte diario</h3>' + microRows(m);
       $('#ok', sh).disabled = !(grams() > 0);
     };
@@ -524,13 +530,18 @@ function openFoodEditor(food = {}, onSaved) {
     <div class="row between"><h2>${isNew ? 'Nuevo alimento' : 'Editar alimento'}</h2>
       <button class="btn ghost" id="close">Cerrar</button></div>
     ${missing ? `<div class="notice">Faltan ${missing} valores. Cópialos de la etiqueta; pon 0 si no lo contiene.</div>` : ''}
+    ${Native ? `<div class="row" style="margin-top:12px">
+      <button class="btn primary grow" id="labelCam">Foto de la etiqueta</button>
+      <button class="btn" id="labelGal">Galería</button>
+    </div>` : ''}
+    <div class="notice" id="ocrMsg" hidden></div>
     <button class="btn block" id="zeros">Rellenar vacíos con 0</button>
     <label for="name">Nombre</label><input id="name" value="${esc(food.name ?? '')}">
     <label for="brand">Marca</label><input id="brand" value="${esc(food.brand ?? '')}">
     <h3>Por 100 g</h3>
     <div class="grid2">${MACROS.map(n => nutrientInput(n, food)).join('')}</div>
     <div class="small muted" id="kcalHint" style="margin-top:6px"></div>
-    ${GROUPS.map(g => `<h3>${g}</h3><div class="grid2">${MICROS.filter(m => m.g === g).map(n => nutrientInput(n, food)).join('')}</div>`).join('')}
+    ${GROUPS.map(g => `<div class="grp" ${acc(g)}><h3>${g}</h3><div class="grid2">${MICROS.filter(m => m.g === g).map(n => nutrientInput(n, food)).join('')}</div></div>`).join('')}
     <h3>Ración</h3>
     <div class="grid2">
       <div><label for="serving">Gramos por ración</label><input id="serving" type="number" inputmode="decimal" step="any" value="${food.serving ?? ''}"></div>
@@ -546,9 +557,43 @@ function openFoodEditor(food = {}, onSaved) {
       const est = 4 * num($('#n-p', sh).value) + 4 * num($('#n-c', sh).value) + 9 * num($('#n-f', sh).value);
       $('#kcalHint', sh).textContent = est > 0 ? `Según macros ≈ ${r0(est)} kcal` : '';
     };
-    inputs.forEach(i => i.addEventListener('input', () => { i.classList.toggle('missing', numOrNull(i.value) === null); hint(); }));
+    inputs.forEach(i => i.addEventListener('input', () => { i.classList.toggle('missing', numOrNull(i.value) === null); i.classList.remove('ocr'); hint(); }));
     if (missing) mark();
     hint();
+    // Foto de la tabla nutricional → OCR en el móvil → rellenar los campos que se lean
+    const fillFromLabel = async fromCamera => {
+      const msg = $('#ocrMsg', sh);
+      try {
+        const media = fromCamera
+          ? await Native.Camera.takePhoto({ quality: 90, correctOrientation: true, editable: 'in-app' })
+          : (await Native.Camera.chooseFromGallery({ limit: 1 })).results?.[0];
+        if (!media?.uri) return;
+        msg.hidden = false;
+        msg.textContent = 'Leyendo la etiqueta…';
+        const { blocks, text } = await Native.TextRecognition.processImage({ path: media.uri });
+        const rows = LabelOCR.rowsFromBlocks(blocks);
+        const values = LabelOCR.parseLabel(rows.length ? rows : String(text || '').split('\n'));
+        const keys = Object.keys(values).filter(k => $('#n-' + k, sh));
+        keys.forEach(k => {
+          const i = $('#n-' + k, sh);
+          i.value = values[k];
+          i.classList.add('ocr');
+        });
+        mark(); hint();
+        msg.textContent = keys.length
+          ? `Leídos ${keys.length} valores de la etiqueta (marcados en color). Revísalos y completa el resto. Si la etiqueta solo da azúcares totales, ajusta los azúcares libres.`
+          : 'No se ha podido leer la tabla. Prueba con buena luz, la foto recta y encuadrando solo la tabla.';
+        if (keys.length) $('.ocr', sh)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } catch (e) {
+        if (/cancel/i.test(String(e?.message))) return;
+        msg.hidden = false;
+        msg.textContent = 'No se pudo leer la foto.';
+      }
+    };
+    if (Native) {
+      $('#labelCam', sh).onclick = () => fillFromLabel(true);
+      $('#labelGal', sh).onclick = () => fillFromLabel(false);
+    }
     $('#zeros', sh).onclick = () => {
       if (!confirm('¿Poner 0 en todos los valores vacíos?')) return;
       inputs.forEach(i => { if (numOrNull(i.value) === null) i.value = 0; });
@@ -736,10 +781,10 @@ function renderHistory() {
       ${avg ? `
         <div class="small muted" style="margin-top:4px">${last7.length} día(s) con registros</div>
         <div class="preview">
-          <div><b>${r0(avg.kcal)}</b><span class="small muted">kcal</span></div>
-          <div><b>${r0(avg.p)}</b><span class="small muted">prot</span></div>
-          <div><b>${r0(avg.c)}</b><span class="small muted">carb</span></div>
-          <div><b>${r0(avg.f)}</b><span class="small muted">grasa</span></div>
+          <div ${acc('kcal')}><b>${r0(avg.kcal)}</b><span class="small muted">kcal</span></div>
+          <div ${acc('p')}><b>${r0(avg.p)}</b><span class="small muted">prot</span></div>
+          <div ${acc('c')}><b>${r0(avg.c)}</b><span class="small muted">carb</span></div>
+          <div ${acc('f')}><b>${r0(avg.f)}</b><span class="small muted">grasa</span></div>
         </div>
         ${microRows(avg)}` : '<div class="empty">Sin datos</div>'}
     </div>
@@ -747,7 +792,7 @@ function renderHistory() {
       ${days.length ? days.slice(0, 60).map(k => {
         const t = dayTotals(k);
         return `
-          <div class="hday" data-day="${k}">
+          <div class="hday" data-day="${k}" ${acc('kcal')}>
             <div class="row between"><span>${esc(dayLabel(k))}</span>
               <span><b>${r0(t.kcal)}</b> <span class="muted small">/ ${r0(g.kcal)} kcal</span></span></div>
             ${segBar(pctOf(t.kcal, g.kcal), t.kcal > g.kcal)}

@@ -22,6 +22,9 @@ Para actualizar, descarga e instala el APK nuevo encima: **se conservan tus dato
   con datos vacíos. Si falta algo se pide completarlo (pon 0 si no lo contiene).
 - **Base de alimentos** con 22 básicos precargados (incluida el agua), con valores aproximados de tablas USDA/BEDCA;
   biotina, yodo, molibdeno, cloro y flúor son estimaciones. Puedes corregirlos desde *Alimentos*.
+- **Foto de la etiqueta**: al crear o completar un alimento, haz una foto de la tabla nutricional (o elígela de la
+  galería) y los valores que se lean se rellenan solos, marcados en color para revisarlos. El reconocimiento de texto
+  (ML Kit) funciona en el propio móvil, sin internet. Mejor con buena luz, la foto recta y solo la tabla encuadrada.
 - **Búsqueda en [Open Food Facts](https://openfoodfacts.org)** y **escáner de código de barras**. Los productos de
   Open Food Facts casi nunca traen todos los micronutrientes: al elegirlos se abre el editor para completarlos.
 - **Historial** con totales diarios y media de los últimos 7 días (macros y micros).
@@ -32,7 +35,8 @@ Para actualizar, descarga e instala el APK nuevo encima: **se conservan tus dato
 
 App web (`www/`: HTML, CSS y JS sin dependencias) empaquetada como app nativa con
 [Capacitor](https://capacitorjs.com) (`android/`). Plugins nativos: escáner ML Kit, notificaciones locales,
-compartir archivos y botón atrás.
+compartir archivos, cámara, reconocimiento de texto (OCR) y botón atrás.
+El lector de tablas nutricionales está en `www/label.js`.
 Tipografías incluidas en `www/fonts/` (Archivo y JetBrains Mono, licencia SIL OFL 1.1).
 
 El workflow `.github/workflows/android.yml` compila el APK en cada push y lo publica en *Releases*
